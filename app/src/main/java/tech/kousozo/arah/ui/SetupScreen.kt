@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import tech.kousozo.arah.domain.ManeuverKind
 import tech.kousozo.arah.notify.Notifier
 
 private const val MI_FITNESS_PACKAGE = "com.xiaomi.wearable"
@@ -451,7 +452,7 @@ private fun sendTest(context: Context, arrows: Boolean, watchHud: Boolean) {
     } else {
         "Jl. Juanda · Tes dari Arah"
     }
-    val ok = Notifier(context).postTurn(title, body)
+    val ok = Notifier(context).postTurn(title, body, ManeuverKind.LEFT)
     val message = if (ok) "Notifikasi tes terkirim. Cek jam kamu." else "Gagal: izin notifikasi Arah belum aktif"
     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 }

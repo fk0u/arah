@@ -8,13 +8,19 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
 import android.util.Log
+import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import tech.kousozo.arah.BuildConfig
 import tech.kousozo.arah.R
+import tech.kousozo.arah.domain.ManeuverKind
 import tech.kousozo.arah.ui.MainActivity
 
 /**
@@ -40,12 +46,15 @@ class Notifier(context: Context) {
         return manager.areNotificationsEnabled()
     }
 
-    /** Posting instruksi sebagai notifikasi baru. Mengembalikan false kalau tidak bisa diposting. */
-    fun postTurn(title: String, text: String): Boolean {
+    /** Posting instruksi sebagai notifikasi baru dengan smallIcon + largeIcon sesuai arah manuver. */
+    fun postTurn(title: String, text: String, kind: ManeuverKind? = null): Boolean {
         if (!canPost()) return false
         val id = TURN_ID_BASE + (nextTurnSlot++ % TURN_ID_SLOTS)
+        val iconRes = smallIconFor(kind)
+        val largeBadge = renderTurnBadge(iconRes, isArrival = kind == ManeuverKind.ARRIVE)
         val notification = NotificationCompat.Builder(appContext, CHANNEL_TURNS)
-            .setSmallIcon(R.drawable.ic_stat_arah)
+            .setSmallIcon(iconRes)
+            .apply { if (largeBadge != null) setLargeIcon(largeBadge) }
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -65,12 +74,45 @@ class Notifier(context: Context) {
             val previous = lastTurnId
             if (previous != null && previous != id) manager.cancel(previous)
             lastTurnId = id
-            if (BuildConfig.DEBUG) Log.d(LOG_TAG, "postTurn id=$id title=\"$title\" body=\"$text\"")
+            if (BuildConfig.DEBUG) Log.d(LOG_TAG, "postTurn id=$id kind=$kind title=\"$title\" body=\"$text\"")
             true
         } catch (e: SecurityException) {
             if (BuildConfig.DEBUG) Log.w(LOG_TAG, "postTurn SecurityException: ${e.message}")
             false
         }
+    }
+
+    @DrawableRes
+    private fun smallIconFor(kind: ManeuverKind?): Int = when (kind) {
+        ManeuverKind.LEFT, ManeuverKind.SHARP_LEFT, ManeuverKind.EXIT_LEFT, ManeuverKind.RAMP_LEFT ->
+            R.drawable.ic_turn_left
+        ManeuverKind.RIGHT, ManeuverKind.SHARP_RIGHT, ManeuverKind.EXIT_RIGHT, ManeuverKind.RAMP_RIGHT ->
+            R.drawable.ic_turn_right
+        ManeuverKind.SLIGHT_LEFT, ManeuverKind.KEEP_LEFT, ManeuverKind.MERGE_LEFT ->
+            R.drawable.ic_turn_slight_left
+        ManeuverKind.SLIGHT_RIGHT, ManeuverKind.KEEP_RIGHT, ManeuverKind.MERGE_RIGHT ->
+            R.drawable.ic_turn_slight_right
+        ManeuverKind.UTURN -> R.drawable.ic_turn_uturn
+        ManeuverKind.ROUNDABOUT_ENTER -> R.drawable.ic_turn_roundabout
+        ManeuverKind.ARRIVE -> R.drawable.ic_turn_arrive
+        ManeuverKind.KEEP_STRAIGHT, ManeuverKind.RAMP_STRAIGHT, ManeuverKind.MERGE ->
+            R.drawable.ic_turn_straight
+        else -> R.drawable.ic_stat_arah
+    }
+
+    private fun renderTurnBadge(@DrawableRes iconRes: Int, isArrival: Boolean): Bitmap? {
+        val drawable = ContextCompat.getDrawable(appContext, iconRes) ?: return null
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isArrival) 0xFF28A745.toInt() else 0xFF2E8BFF.toInt()
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 34f, 34f, bgPaint)
+        val pad = 26
+        drawable.setBounds(pad, pad, size - pad, size - pad)
+        drawable.draw(canvas)
+        return bmp
     }
 
     fun cancelTurns() {

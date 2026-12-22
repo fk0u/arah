@@ -33,6 +33,7 @@ import tech.kousozo.arah.data.ValhallaRouter
 import tech.kousozo.arah.domain.AnnounceStage
 import tech.kousozo.arah.domain.Fix
 import tech.kousozo.arah.domain.InstructionText
+import tech.kousozo.arah.domain.ManeuverKind
 import tech.kousozo.arah.domain.NavEvent
 import tech.kousozo.arah.domain.NavSnapshot
 import tech.kousozo.arah.domain.NavThresholds
@@ -258,25 +259,27 @@ class NavigationService : Service() {
         when (event) {
             is NavEvent.Started -> {
                 val line = InstructionText.start(eng.route, event.nextManeuverIndex, event.distanceToNextMeters, engineIsReroute)
-                postToWatch(line.title, enrichBody(eng.route, line.body, lastSnapshot))
+                val kind = event.nextManeuverIndex?.let { eng.route.maneuvers.getOrNull(it)?.kind }
+                postToWatch(line.title, enrichBody(eng.route, line.body, lastSnapshot), kind)
             }
             is NavEvent.Announce -> {
                 val line = InstructionText.announce(
                     eng.route, event.maneuverIndex, event.stage, event.distanceMeters, event.followingIndex, settings.arrows,
                 )
-                postToWatch(line.title, enrichBody(eng.route, line.body, lastSnapshot))
+                val kind = eng.route.maneuvers.getOrNull(event.maneuverIndex)?.kind
+                postToWatch(line.title, enrichBody(eng.route, line.body, lastSnapshot), kind)
             }
             NavEvent.OffRoute -> lastFix?.let { reroute(plan, it.position) }
             NavEvent.Arrived -> {
                 val line = InstructionText.arrival(plan.destination.name)
-                postToWatch(line.title, line.body)
+                postToWatch(line.title, line.body, ManeuverKind.ARRIVE)
                 finish("Sampai di ${plan.destination.name}")
             }
         }
     }
 
-    private fun postToWatch(title: String, body: String) {
-        if (notifier.postTurn(title, body)) {
+    private fun postToWatch(title: String, body: String, kind: ManeuverKind? = null) {
+        if (notifier.postTurn(title, body, kind)) {
             lastTurnPostAt = SystemClock.elapsedRealtime()
             lastSnapshot?.let { lastLiveDistMeters = it.remainingMeters }
         }
@@ -295,7 +298,7 @@ class NavigationService : Service() {
         if (lastLiveDistMeters >= 0.0 && lastLiveDistMeters - snapshot.remainingMeters < LIVE_STEP_M) return
         val line = currentLine ?: return
         val title = if (settings.arrows) "↑ Lurus · ${InstructionText.formatDistance(distToNext)}" else "Lurus · ${InstructionText.formatDistance(distToNext)}"
-        postToWatch(title, enrichBody(eng.route, "Lalu: ${line.title}", snapshot))
+        postToWatch(title, enrichBody(eng.route, "Lalu: ${line.title}", snapshot), ManeuverKind.KEEP_STRAIGHT)
     }
 
     private fun enrichBody(route: tech.kousozo.arah.domain.Route, baseBody: String, snapshot: NavSnapshot?): String {
